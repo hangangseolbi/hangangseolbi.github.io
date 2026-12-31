@@ -80,6 +80,9 @@ label{display:block;font-size:12.5px;color:var(--m);margin:0 0 4px}
 .cal .e.share{background:#d6e6f8;color:#174a86}.tag.b{background:#d6e6f8;color:#174a86}
 .cal .mo{font-size:11px;color:var(--m);padding-left:3px}
 .calh{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}.calh b{font-size:17px}
+#pm{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-start;justify-content:center;padding:16px 8px;overflow:auto;z-index:11}#pm .box{background:#fff;border-radius:14px;width:100%;max-width:560px;padding:16px}
+.pr{display:grid;grid-template-columns:minmax(0,1fr) 104px;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}.pr:last-child{border-bottom:0}.pr b{font-size:14.5px}.pr input{padding:8px;text-align:right}
+.ph2{display:grid;grid-template-columns:minmax(0,1fr) 104px;gap:10px;font-size:12px;color:var(--m);padding:12px 0 2px}.ph2 span:last-child{text-align:right}
 body.staff .own{display:none!important}body:not(.staff) .stf{display:none!important}
 </style>
 </head>
@@ -93,6 +96,7 @@ body.staff .own{display:none!important}body:not(.staff) .stf{display:none!import
 <main id="M"></main>
 <div class="fabs"><button class="fab" id="fab" style="display:none" onclick="jobM()">+ 새 현장</button><button class="fab mic" id="mic" aria-label="말하기" onclick="sayOpen()">🎤</button></div>
 <div id="modal"><div class="box" id="mb"></div></div>
+<div id="pm"><div class="box" id="pmb"></div></div>
 
 <script src="say.js?v=2"></script>
 <script>
@@ -417,7 +421,7 @@ function jobM(id, day){
     <label style="display:flex;align-items:center;gap:6px;margin:0;font-size:13.5px;color:var(--t)"><input type="checkbox" name="vat_separate" style="width:auto" ${j.vat_separate!==false?'checked':''} onchange="itCalc()">부가세 별도 (10% 더함)</label>
     <span style="flex:1"></span><b id="itsum"></b></div>
   <div style="margin-top:8px"><label>견적서 안내 문구</label><textarea name="quote_note" placeholder="비우면 설정의 기본 문구가 들어가요">${esc(j.quote_note)}</textarea></div>
-  <div class="sec">${isOwner ? '돈' : '견적 금액'}</div>
+  <div class="sec"${ME.home && isOwner ? ' style="display:flex;justify-content:space-between;align-items:center"' : ''}>${isOwner ? '돈' : '견적 금액'}${ME.home && isOwner ? '<button type="button" class="btn s sm" onclick="priceM()">자재 가격 보기</button>' : ''}</div>
   <div class="f">
     ${n('amount','받을 금액 (총액)')}${isOwner ? n('material_cost','자재비') + n('labor_cost','인건비 (같이 간 사람)') + n('other_cost','기타 경비 (기름·주차 등)') : ''}
     <div class="w own" style="display:flex;align-items:center;gap:8px"><input type="checkbox" name="material_doc" style="width:auto" ${j.material_doc?'checked':''} onchange="calc()"><span style="font-size:13.5px">자재를 카드나 세금계산서로 샀어요 (부가세 공제용)</span></div>
@@ -454,6 +458,27 @@ function calc(){
   $('#sum').innerHTML = `<span>남는 돈 (마진)</span><b style="color:${m<0?'var(--r)':'var(--g)'}">${won(m)}${a?` (${Math.round(m/a*100)}%)`:''}</b>
     <span class="muted">이 중 낼 부가세 (대략)</span><b class="muted">${won(Math.max(0,vat))}</b>
     <span class="muted">부가세 빼고 남는 돈</span><b class="muted">${won(m - Math.max(0,vat))}</b>`;
+}
+/* ---------- 자재 가격 (참고용, 대표만 · 견적서에는 안 나감) ---------- */
+/* [이름, 참고 가격] — 2026-12 쿠팡 표시가, 배송비 별도. 직접 산 가격은 S.prices에 저장 */
+const PRICE = {
+  '배관': [['엑셀관 15A · 1m','800원'],['엑셀관 15A · 100m 롤','46,900원'],['PB 롤관 15A · 50m','51,600원'],['스텐 주름관 15A · 1m','3,340원'],['스텐 주름관 15A · 50m','86,000원']],
+  '부속': [['PB 엘보 15A','600~3,500원'],['PB 티 15A','1,000~2,000원'],['PB 수전엘보 15A','3,500원쯤'],['PB 볼밸브 15A','4,300~8,000원'],['엑셀 엘보 15A','3,100~4,500원'],['엑셀 티 15A','2,200~6,500원'],['주름관 수전엘보 15A','2,900~5,400원'],['황동 볼밸브 15A','3,000원부터'],['테프론 테이프 10m','550원 (10개 묶음)']],
+  '수전·욕실·주방': [['세면 수전','23,500~60,000원'],['주방 수전','22,000~50,000원'],['샤워 수전','29,000~68,000원'],['앵글밸브','2,600~11,000원'],['세면대 트랩·팝업','6,000~15,000원'],['싱크대 배수구 세트','11,000~27,000원'],['변기 정심·편심','1,400~8,400원']] };
+let PC = '배관';
+function priceM(k){
+  if (k) PC = k;
+  $('#pmb').innerHTML = `<h2>자재 가격 <button type="button" class="btn s sm" onclick="priceX()">닫기</button></h2>
+    <div class="chips">${Object.keys(PRICE).map(x => `<button type="button" class="${x===PC?'on':''}" onclick="priceM('${x}')">${x}</button>`).join('')}</div>
+    <div class="ph2"><span>자재 · 참고 가격</span><span>내가 산 가격</span></div>
+    ${PRICE[PC].map(([n,v]) => `<div class="pr"><div><b>${n}</b><div class="muted">${v}</div></div><input inputmode="numeric" aria-label="${n} 내가 산 가격" data-n="${n}" value="${(S.prices||{})[n] ? (+S.prices[n]).toLocaleString('ko-KR') : ''}" placeholder="-" oninput="numFmt(this)" onchange="priceSet(this)"></div>`).join('')}
+    <p class="muted" style="margin:10px 0 0">2026년 12월 쿠팡 표시가예요. 배송비는 따로예요. 견적서에는 안 나가요.</p>`;
+  $('#pm').style.display = 'flex';
+}
+function priceX(){ $('#pm').style.display = 'none'; }
+async function priceSet(i){
+  const v = +i.value.replace(/[^\d]/g,'') || 0; S.prices = Object.assign({}, S.prices); if (v) S.prices[i.dataset.n] = v; else delete S.prices[i.dataset.n];
+  await q(sb.from('seolbi_settings').update({ data: S, updated_at: new Date().toISOString() }).eq('org', ME.org));
 }
 let IT = [];
 const itTotal = () => IT.reduce((a,x) => a + Math.round((+x.qty||0) * (+x.price||0)), 0);
@@ -691,6 +716,7 @@ document.addEventListener('visibilitychange', async () => {
 });
 
 if (LINK_ERR) alert('메일 링크가 만료됐거나 이미 쓴 링크예요. 로그인 화면에서 다시 해 주세요.');
+$('#pm').onclick = e => { if (e.target.id === 'pm') priceX(); };
 $('#modal').onclick = e => { if (e.target.id === 'modal') closeM(); };
 init();
 if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
